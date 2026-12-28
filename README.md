@@ -1,2 +1,2 @@
-# IOS.17
-this is a basicly launcher app, this is the android version of apple's original ios operating system.
+# Applock
+this is a basicly Applock, this is the applock for locking and secure the system apps.
