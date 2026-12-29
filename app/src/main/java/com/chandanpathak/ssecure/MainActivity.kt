@@ -4,12 +4,19 @@ import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.graphics.Typeface
 import android.os.CancellationSignal
 import android.provider.Settings
+import android.view.View
 import android.view.WindowManager
+import android.view.animation.OvershootInterpolator
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.Switch
+import android.widget.TextView
 
 /** Welcome, setup, and the list of apps to lock. */
 class MainActivity : Activity() {
@@ -17,6 +24,7 @@ class MainActivity : Activity() {
     private var signedIn = false
     private var inSetup = false
     private var prompt: CancellationSignal? = null
+    private var panel: UnlockPanel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,6 +45,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         prompt?.cancel()
+        panel?.cancel()
         signedIn = false
     }
 
@@ -44,6 +53,7 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply {
             fitsSystemWindows = true
             isFillViewport = true
+            background = screenBackground()
             addView(content)
         })
         content.alpha = 0f
@@ -51,11 +61,27 @@ class MainActivity : Activity() {
     }
 
     private fun welcome() = show(column().apply {
-        addView(text("🛡", 72f))
-        addView(text("S-Secure", 34f))
-        addView(text("Aapki apps par PIN, pattern ya password ke saath fingerprint / face ka lock."))
-        addView(text("Developer: Chandan Pathak", 14f))
+        addView(ImageView(this@MainActivity).apply {
+            setImageResource(R.drawable.ic_shield)
+            layoutParams = LinearLayout.LayoutParams(dp(120), dp(120)).apply { topMargin = dp(24) }
+            scaleX = 0.6f
+            scaleY = 0.6f
+            animate().scaleX(1f).scaleY(1f).setDuration(600).setInterpolator(OvershootInterpolator()).start()
+        })
+        addView(text("S-Secure", 38f).apply { typeface = Typeface.create("sans-serif-medium", Typeface.BOLD) })
+        addView(text("Aapki apps, sirf aapki.").apply { alpha = 0.7f })
+        listOf(
+            "🔐  App Lock" to "PIN, pattern ya password",
+            "👆  Biometric" to "Fingerprint / face se turant unlock",
+            "🛡  Aapka data safe" to "Galat try par kabhi wipe nahi hota"
+        ).forEach { (title, detail) ->
+            addView(tile().apply {
+                addView(TextView(this@MainActivity).apply { text = title; textSize = 17f })
+                addView(TextView(this@MainActivity).apply { text = detail; textSize = 13f; alpha = 0.65f })
+            })
+        }
         addView(button("Shuru karein") { chooseType() })
+        addView(text("Developer: Chandan Pathak", 13f).apply { alpha = 0.6f })
     })
 
     private fun chooseType() {
@@ -70,10 +96,11 @@ class MainActivity : Activity() {
                 })
                 return@apply
             }
-            addView(text("Iske saath fingerprint / face bhi lagega."))
+            addView(text("Fingerprint / face bhi set hoga. Unlock kisi ek se ho sakta hai."))
             addView(button("PIN") { create(SecretType.PIN, null) })
             addView(button("Pattern") { create(SecretType.PATTERN, null) })
             addView(button("Password") { create(SecretType.PASSWORD, null) })
+            if (store.isSetUp) addView(button("Peeche", filled = false) { inSetup = false; settings() })
         })
     }
 
@@ -100,34 +127,54 @@ class MainActivity : Activity() {
     }
 
     /** S-Secure itself is locked, so nobody can switch protection off from inside it. */
-    private fun signIn(message: String = "") {
+    private fun signIn() {
+        panel?.cancel()
+        val unlockPanel = UnlockPanel(this, store) {
+            signedIn = true
+            apps()
+        }
+        panel = unlockPanel
         show(column().apply {
             addView(text("🔒 S-Secure", 26f))
-            val status = text(message)
-            addView(status)
-            addView(secretInput(store.type) { value ->
-                val wait = store.waitMillis()
-                when {
-                    wait > 0 -> status.text = "${wait / 1000 + 1} second ruk kar try karein"
-                    !store.matches(value) -> {
-                        store.recordFailure()
-                        status.text = "Galat, dobara try karein"
-                    }
-                    else -> {
-                        val done = {
-                            store.recordSuccess()
-                            signedIn = true
-                            apps()
-                        }
-                        if (Biometric.available(this@MainActivity)) {
-                            prompt = Biometric.ask(this@MainActivity, done) { status.text = it }
-                        } else {
-                            done()
-                        }
-                    }
-                }
-            })
+            addView(unlockPanel.view)
         })
+        window.decorView.post { unlockPanel.start() }
+    }
+
+    private fun settings() = show(column().apply {
+        addView(text("Settings", 26f))
+        addView(tile().apply {
+            addView(toggle("Dono zaruri (zyada secure)", store.needBoth) { store.needBoth = it })
+            addView(toggle("Peeche ki app poori chhupayein", store.hideFully) { store.hideFully = it })
+        })
+        addView(tile().apply {
+            addView(TextView(this@MainActivity).apply { text = "Lock khulte hi"; textSize = 17f })
+            val group = RadioGroup(this@MainActivity)
+            listOf("ask" to "Har baar puchho", "bio" to "Seedha fingerprint / face", "secret" to "Seedha PIN / pattern / password")
+                .forEach { (value, label) ->
+                    val option = RadioButton(this@MainActivity).apply {
+                        text = label
+                        id = View.generateViewId()
+                        setOnClickListener { store.startWith = value }
+                    }
+                    group.addView(option)
+                    if (store.startWith == value) group.check(option.id)
+                }
+            addView(group)
+        })
+        addView(button("PIN / Pattern / Password badlein") { chooseType() })
+        addView(button("Accessibility settings", filled = false) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
+        addView(button("Peeche", filled = false) { apps() })
+        addView(text("S-Secure 0.2  •  Developer: Chandan Pathak", 13f).apply { alpha = 0.6f })
+    })
+
+    private fun toggle(label: String, on: Boolean, change: (Boolean) -> Unit) = Switch(this).apply {
+        text = label
+        textSize = 16f
+        isChecked = on
+        setPadding(0, dp(10), 0, dp(10))
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        setOnCheckedChangeListener { _, value -> change(value) }
     }
 
     private fun serviceOn(): Boolean {
@@ -138,7 +185,8 @@ class MainActivity : Activity() {
     }
 
     private fun apps() = show(column().apply {
-        addView(text("Apps lock karein", 24f))
+        addView(text("Apps lock karein", 26f))
+        addView(button("⚙  Settings", filled = false) { settings() })
         if (!serviceOn()) {
             addView(text("⚠ Lock abhi band hai. Accessibility me 'S-Secure App Lock' on karein."))
             addView(button("Lock on karein") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })

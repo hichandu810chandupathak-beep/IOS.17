@@ -25,6 +25,20 @@ class Store(context: Context) {
     val type: SecretType
         get() = SecretType.valueOf(prefs.getString("type", SecretType.PIN.name)!!)
 
+    /** true: secret and biometric are both needed. false: either one opens. */
+    var needBoth: Boolean
+        get() = prefs.getBoolean("need_both", false)
+        set(value) = prefs.edit().putBoolean("need_both", value).apply()
+
+    /** "ask", "bio" or "secret": what the lock popup starts with. */
+    var startWith: String
+        get() = prefs.getString("start_with", "ask")!!
+        set(value) = prefs.edit().putString("start_with", value).apply()
+
+    var hideFully: Boolean
+        get() = prefs.getBoolean("hide_fully", false)
+        set(value) = prefs.edit().putBoolean("hide_fully", value).apply()
+
     var lockedApps: Set<String>
         get() = prefs.getStringSet("locked", emptySet())!!.toSet()
         set(value) = prefs.edit().putStringSet("locked", value).apply()

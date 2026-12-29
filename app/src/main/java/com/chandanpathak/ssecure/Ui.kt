@@ -32,10 +32,41 @@ fun Activity.text(value: String, size: Float = 16f) = TextView(this).apply {
     setPadding(0, dp(6), 0, dp(6))
 }
 
-fun Activity.button(label: String, onClick: () -> Unit) = Button(this).apply {
+const val ACCENT = 0xFF3D6BFF.toInt()
+
+fun Activity.button(label: String, filled: Boolean = true, onClick: () -> Unit) = Button(this).apply {
     text = label
     isAllCaps = false
+    textSize = 16f
+    stateListAnimator = null
+    setTextColor(if (filled) 0xFFFFFFFF.toInt() else ACCENT)
+    background = GradientDrawable(
+        GradientDrawable.Orientation.LEFT_RIGHT,
+        if (filled) intArrayOf(ACCENT, 0xFF7A4DFF.toInt()) else intArrayOf(0x223D6BFF, 0x227A4DFF)
+    ).apply { cornerRadius = dp(26).toFloat() }
+    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply {
+        topMargin = dp(12)
+    }
     setOnClickListener { onClick() }
+}
+
+fun Activity.screenBackground() = GradientDrawable(
+    GradientDrawable.Orientation.TOP_BOTTOM,
+    if (isDark) intArrayOf(0xFF171B3A.toInt(), 0xFF0B0C12.toInt())
+    else intArrayOf(0xFFE4E9FF.toInt(), 0xFFF8F9FD.toInt())
+)
+
+/** A rounded row used for features and settings. */
+fun Activity.tile() = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(dp(18), dp(12), dp(18), dp(12))
+    background = GradientDrawable().apply {
+        setColor(if (isDark) 0x22FFFFFF else 0xFFFFFFFF.toInt())
+        cornerRadius = dp(20).toFloat()
+    }
+    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+        topMargin = dp(10)
+    }
 }
 
 fun Activity.card() = column().apply {

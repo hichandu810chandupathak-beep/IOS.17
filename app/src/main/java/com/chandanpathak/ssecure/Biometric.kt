@@ -17,7 +17,7 @@ object Biometric {
         val cancel = CancellationSignal()
         BiometricPrompt.Builder(activity)
             .setTitle("S-Secure")
-            .setSubtitle("Fingerprint ya face se confirm karein")
+            .setSubtitle("Fingerprint ya face se unlock karein")
             .setAllowedAuthenticators(ALLOWED)
             .setNegativeButton("Cancel", activity.mainExecutor) { _, _ -> onStop("Cancel kiya gaya") }
             .build()
