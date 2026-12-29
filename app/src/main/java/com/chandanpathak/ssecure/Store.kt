@@ -1,0 +1,94 @@
+package com.chandanpathak.ssecure
+
+import android.content.Context
+import android.os.SystemClock
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.KeyGenerator
+import javax.crypto.Mac
+import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+
+enum class SecretType { PIN, PATTERN, PASSWORD }
+
+/** Saved settings. The secret itself is never stored, only a salted Keystore-bound hash. */
+class Store(context: Context) {
+    private val prefs = context.getSharedPreferences("s_secure", Context.MODE_PRIVATE)
+
+    val isSetUp: Boolean get() = prefs.contains("hash")
+
+    val type: SecretType
+        get() = SecretType.valueOf(prefs.getString("type", SecretType.PIN.name)!!)
+
+    var lockedApps: Set<String>
+        get() = prefs.getStringSet("locked", emptySet())!!.toSet()
+        set(value) = prefs.edit().putStringSet("locked", value).apply()
+
+    fun saveSecret(type: SecretType, secret: String) {
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        prefs.edit()
+            .putString("type", type.name)
+            .putString("salt", encode(salt))
+            .putString("hash", encode(hash(secret, salt)))
+            .apply()
+    }
+
+    fun matches(secret: String): Boolean {
+        val salt = decode(prefs.getString("salt", null) ?: return false)
+        val saved = decode(prefs.getString("hash", null) ?: return false)
+        return MessageDigest.isEqual(saved, hash(secret, salt))
+    }
+
+    /** Milliseconds left in the cooldown. Data is never wiped, the user only waits. */
+    fun waitMillis(): Long {
+        val until = prefs.getLong("until", 0)
+        val length = prefs.getLong("length", 0)
+        var left = until - SystemClock.elapsedRealtime()
+        // elapsedRealtime restarts after a reboot: restart the cooldown, never extend it.
+        if (left > length) {
+            left = length
+            prefs.edit().putLong("until", SystemClock.elapsedRealtime() + length).apply()
+        }
+        return left.coerceAtLeast(0)
+    }
+
+    fun recordFailure() {
+        val count = prefs.getInt("fails", 0) + 1
+        val edit = prefs.edit().putInt("fails", count)
+        if (count % 5 == 0) {
+            val length = (30_000L * (count / 5)).coerceAtMost(300_000L)
+            edit.putLong("length", length).putLong("until", SystemClock.elapsedRealtime() + length)
+        }
+        edit.apply()
+    }
+
+    fun recordSuccess() {
+        prefs.edit().remove("fails").remove("until").remove("length").apply()
+    }
+
+    private fun hash(secret: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(secret.toCharArray(), salt, 60_000, 256)
+        val slow = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        return Mac.getInstance("HmacSHA256").run {
+            init(deviceKey())
+            doFinal(slow)
+        }
+    }
+
+    private fun deviceKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey("s_secure_hmac", null) as SecretKey?)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder("s_secure_hmac", KeyProperties.PURPOSE_SIGN).build())
+            generateKey()
+        }
+    }
+
+    private fun encode(bytes: ByteArray) = Base64.encodeToString(bytes, Base64.NO_WRAP)
+    private fun decode(text: String) = Base64.decode(text, Base64.NO_WRAP)
+}
