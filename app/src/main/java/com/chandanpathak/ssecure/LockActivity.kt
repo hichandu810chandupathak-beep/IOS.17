@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
@@ -11,7 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.window.OnBackInvokedDispatcher
 
-/** Square popup over the locked app. */
+/** Bottom sheet over the locked app. */
 class LockActivity : Activity() {
     private lateinit var store: Store
     private lateinit var root: FrameLayout
@@ -45,7 +47,9 @@ class LockActivity : Activity() {
 
         val card = card()
         card.addView(text("🔒 $name", 20f))
-        val unlockPanel = UnlockPanel(this, store, ::unlock)
+        val unlockPanel = UnlockPanel(this, store, ::unlock) { open ->
+            card.visibility = if (open) View.INVISIBLE else View.VISIBLE
+        }
         panel = unlockPanel
         card.addView(unlockPanel.view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         card.addView(text("🛡 Secured by Android Keystore", 12f).apply { alpha = 0.6f })
@@ -58,11 +62,16 @@ class LockActivity : Activity() {
         }
         root = FrameLayout(this).apply {
             setBackgroundColor(if (blur) 0xC0101216.toInt() else 0xFF101216.toInt())
-            fitsSystemWindows = true
+            // Keep the sheet above the navigation bar and the keyboard.
+            setOnApplyWindowInsetsListener { view, insets ->
+                val space = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
+                view.setPadding(space.left + dp(10), space.top, space.right + dp(10), space.bottom + dp(10))
+                insets
+            }
         }
         val scroll = ScrollView(this)
-        scroll.addView(card, FrameLayout.LayoutParams(dp(300), LinearLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
-        root.addView(scroll, FrameLayout.LayoutParams(dp(300), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        scroll.addView(card, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        root.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         setContentView(root)
         // The fingerprint prompt needs a focused window.
         root.post { unlockPanel.start() }

@@ -17,6 +17,8 @@ object Biometric {
         activity: Activity,
         onSuccess: () -> Unit,
         onFail: () -> Unit = {},
+        negative: String = "Cancel",
+        onNegative: (() -> Unit)? = null,
         onStop: (String) -> Unit
     ): CancellationSignal {
         val cancel = CancellationSignal()
@@ -24,12 +26,15 @@ object Biometric {
             .setTitle("S-Secure")
             .setSubtitle("Use your fingerprint or face")
             .setAllowedAuthenticators(ALLOWED)
-            .setNegativeButton("Cancel", activity.mainExecutor) { _, _ -> onStop("Cancelled") }
+            .setNegativeButton(negative, activity.mainExecutor) { _, _ -> onNegative?.invoke() ?: onStop("Cancelled") }
             .build()
             .authenticate(cancel, activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
                 override fun onAuthenticationFailed() = onFail()
-                override fun onAuthenticationError(code: Int, message: CharSequence) = onStop(message.toString())
+                override fun onAuthenticationError(code: Int, message: CharSequence) {
+                    // Ignore the callback for a prompt that the app closed itself.
+                    if (!cancel.isCanceled) onStop(message.toString())
+                }
             })
         return cancel
     }

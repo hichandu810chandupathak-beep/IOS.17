@@ -9,7 +9,9 @@ import android.widget.LinearLayout
 class UnlockPanel(
     private val activity: Activity,
     private val store: Store,
-    private val onSuccess: () -> Unit
+    private val onSuccess: () -> Unit,
+    /** true while the system fingerprint box is open, so the card behind can be hidden. */
+    private val onPrompt: (Boolean) -> Unit = {}
 ) {
     val view = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -32,9 +34,8 @@ class UnlockPanel(
                 showSecret()
                 status.text = "Memory check: enter your $secretName"
             }
-            store.startWith == "bio" -> { showChoice(); askBiometric() }
             store.startWith == "secret" -> showSecret()
-            else -> showChoice()
+            else -> { showChoice(); askBiometric() }
         }
     }
 
@@ -87,7 +88,17 @@ class UnlockPanel(
 
     private fun askBiometric() {
         cancel()
-        prompt = Biometric.ask(activity, ::succeed, ::failed) { status.text = it }
+        onPrompt(true)
+        prompt = Biometric.ask(
+            activity,
+            ::succeed,
+            ::failed,
+            negative = if (store.needBoth) "Cancel" else "Use $secretName",
+            onNegative = if (store.needBoth) null else ({ onPrompt(false); showSecret() })
+        ) {
+            onPrompt(false)
+            status.text = it
+        }
     }
 
     /** Video after 3 wrong tries, siren after 5. Nothing is ever erased. */

@@ -150,12 +150,13 @@ class MainActivity : Activity() {
     /** S-Secure itself is locked, so nobody can switch protection off from inside it. */
     private fun signIn() {
         panel?.cancel()
-        val unlockPanel = UnlockPanel(this, store) {
+        val content = column()
+        val unlockPanel = UnlockPanel(this, store, {
             signedIn = true
             apps()
-        }
+        }) { open -> content.visibility = if (open) View.INVISIBLE else View.VISIBLE }
         panel = unlockPanel
-        show(column().apply {
+        show(content.apply {
             addView(title("🔒 S-Secure"))
             addView(unlockPanel.view)
             addView(button("Forgot your lock?", filled = false) { forgot() })
@@ -283,8 +284,8 @@ class MainActivity : Activity() {
         addView(button("Choose UPI apps", filled = false) { upiApps() })
         addView(button("Test siren", filled = false) { Siren.start(this@MainActivity) })
         addView(button("Stop siren", filled = false) { Siren.stop() })
-        addView(choices("When the lock opens", store.startWith,
-            listOf("ask" to "Ask every time", "bio" to "Fingerprint / face first", "secret" to "PIN / pattern / password first")
+        addView(choices("When the lock opens", if (store.startWith == "secret") "secret" else "bio",
+            listOf("bio" to "Fingerprint / face first", "secret" to "PIN / pattern / password first")
         ) { store.startWith = it })
         addView(choices("Lock reminder (so you don't forget it)", store.remindDays.toString(),
             listOf("0" to "Off", "1" to "Daily", "7" to "Weekly", "30" to "Monthly", "365" to "Yearly")
@@ -302,7 +303,7 @@ class MainActivity : Activity() {
         addView(button("New Recovery Code", filled = false) { recoveryCode() })
         addView(button("Accessibility settings", filled = false) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         addView(button("Back", filled = false) { apps() })
-        addView(text("S-Secure 0.5 beta  •  Developer: Chandan Pathak", 13f).apply { alpha = 0.6f })
+        addView(text("S-Secure 0.6 beta  •  Developer: Chandan Pathak", 13f).apply { alpha = 0.6f })
     })
 
     private fun choices(head: String, current: String, options: List<Pair<String, String>>, pick: (String) -> Unit) =
