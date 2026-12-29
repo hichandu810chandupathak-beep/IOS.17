@@ -58,6 +58,18 @@ class Store(context: Context) {
 
     fun markSecretUsed() = prefs.edit().putLong("secret_used", System.currentTimeMillis()).apply()
 
+    var pauseForUpi: Boolean
+        get() = prefs.getBoolean("pause_upi", true)
+        set(value) = prefs.edit().putBoolean("pause_upi", value).apply()
+
+    var upiAdded: Set<String>
+        get() = prefs.getStringSet("upi_added", emptySet())!!.toSet()
+        set(value) = prefs.edit().putStringSet("upi_added", value).apply()
+
+    var upiRemoved: Set<String>
+        get() = prefs.getStringSet("upi_removed", emptySet())!!.toSet()
+        set(value) = prefs.edit().putStringSet("upi_removed", value).apply()
+
     var lockedApps: Set<String>
         get() = prefs.getStringSet("locked", emptySet())!!.toSet()
         set(value) = prefs.edit().putStringSet("locked", value).apply()

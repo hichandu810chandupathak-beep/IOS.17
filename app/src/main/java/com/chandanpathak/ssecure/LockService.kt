@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
 
 /** Watches which app is in front and shows the lock for protected ones. */
 class LockService : AccessibilityService() {
@@ -21,6 +22,7 @@ class LockService : AccessibilityService() {
 
     override fun onServiceConnected() {
         store = Store(this)
+        Upi.clear(this)
         registerReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
@@ -37,6 +39,15 @@ class LockService : AccessibilityService() {
         if (isActivity) {
             front = pkg
             if (pkg != unlocked) unlocked = ""
+        }
+        // A locked UPI app must be unlocked first, then the service pauses.
+        val mustUnlock = store.isSetUp && pkg in store.lockedApps && pkg != unlocked
+        if (isActivity && !mustUnlock && store.pauseForUpi && pkg in Upi.apps(this, store)) {
+            // UPI apps refuse to work while an accessibility service is on.
+            Upi.notifyPaused(this)
+            Toast.makeText(this, "App Lock is OFF for UPI payment", Toast.LENGTH_LONG).show()
+            disableSelf()
+            return
         }
         if (isActivity || pkg in store.lockedApps) lockIfNeeded(pkg)
     }

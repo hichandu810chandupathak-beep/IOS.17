@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.provider.Settings
@@ -169,7 +170,35 @@ class MainActivity : Activity() {
             ?.any { ComponentName.unflattenFromString(it) == mine } == true
     }
 
+    private fun askNotifications() {
+        if (store.pauseForUpi && Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATIONS)
+        }
+    }
+
+    private fun upiApps(): Unit = show(column().apply {
+        addView(title("UPI apps"))
+        addView(text("App Lock turns off when one of these opens."))
+        val current = Upi.apps(this@MainActivity, store)
+        val launchable = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        packageManager.queryIntentActivities(launchable, 0)
+            .map { it.activityInfo.packageName to it.loadLabel(packageManager).toString() }
+            .filter { it.first != packageName }
+            .distinctBy { it.first }
+            .sortedWith(compareBy<Pair<String, String>> { it.first !in current }.thenBy { it.second.lowercase() })
+            .forEach { (pkg, label) ->
+                addView(toggle(label, pkg in current) { on ->
+                    store.upiAdded = if (on) store.upiAdded + pkg else store.upiAdded - pkg
+                    store.upiRemoved = if (on) store.upiRemoved - pkg else store.upiRemoved + pkg
+                })
+            }
+        addView(button("Back", filled = false) { settings() })
+    })
+
     private fun apps(): Unit = show(column().apply {
+        askNotifications()
         addView(title("Lock your apps"))
         addView(button("⚙  Settings", filled = false) { settings() })
         addView(button("📷  Intruders", filled = false) { intruders() })
@@ -240,6 +269,18 @@ class MainActivity : Activity() {
                 if (on) requestPermissions(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO), PERMISSIONS)
             })
         })
+        addView(tile().apply {
+            addView(toggle("Turn off for UPI apps (beta)", store.pauseForUpi) { on ->
+                store.pauseForUpi = on
+                if (on) askNotifications()
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "While it is off, none of your apps are locked. Anyone who opens a UPI app turns it off."
+                textSize = 13f
+                alpha = 0.65f
+            })
+        })
+        addView(button("Choose UPI apps", filled = false) { upiApps() })
         addView(button("Test siren", filled = false) { Siren.start(this@MainActivity) })
         addView(button("Stop siren", filled = false) { Siren.stop() })
         addView(choices("When the lock opens", store.startWith,
@@ -261,7 +302,7 @@ class MainActivity : Activity() {
         addView(button("New Recovery Code", filled = false) { recoveryCode() })
         addView(button("Accessibility settings", filled = false) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         addView(button("Back", filled = false) { apps() })
-        addView(text("S-Secure 0.4  •  Developer: Chandan Pathak", 13f).apply { alpha = 0.6f })
+        addView(text("S-Secure 0.5 beta  •  Developer: Chandan Pathak", 13f).apply { alpha = 0.6f })
     })
 
     private fun choices(head: String, current: String, options: List<Pair<String, String>>, pick: (String) -> Unit) =
@@ -368,5 +409,6 @@ class MainActivity : Activity() {
         const val PERMISSIONS = 1
         const val EXPORT = 2
         const val IMPORT = 3
+        const val NOTIFICATIONS = 4
     }
 }
