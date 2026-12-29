@@ -11,7 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.window.OnBackInvokedDispatcher
 
-/** Square popup over the locked app. Secret first, then fingerprint or face. */
+/** Square popup over the locked app. */
 class LockActivity : Activity() {
     private lateinit var store: Store
     private lateinit var root: FrameLayout
@@ -87,6 +87,7 @@ class LockActivity : Activity() {
         super.onStop()
         // Home button, recents or screen off: close. The app stays locked.
         panel?.cancel()
+        Intruder.stop()
         if (!isChangingConfigurations) finishAndRemoveTask()
     }
 

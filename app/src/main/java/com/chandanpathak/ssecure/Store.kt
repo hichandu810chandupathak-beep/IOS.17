@@ -39,6 +39,25 @@ class Store(context: Context) {
         get() = prefs.getBoolean("hide_fully", false)
         set(value) = prefs.edit().putBoolean("hide_fully", value).apply()
 
+    var siren: Boolean
+        get() = prefs.getBoolean("siren", true)
+        set(value) = prefs.edit().putBoolean("siren", value).apply()
+
+    var capture: Boolean
+        get() = prefs.getBoolean("capture", false)
+        set(value) = prefs.edit().putBoolean("capture", value).apply()
+
+    /** How often the PIN is asked as a memory check, in days. 0 means never. */
+    var remindDays: Int
+        get() = prefs.getInt("remind_days", 0)
+        set(value) = prefs.edit().putInt("remind_days", value).apply()
+
+    val reminderDue: Boolean
+        get() = remindDays > 0 &&
+            System.currentTimeMillis() - prefs.getLong("secret_used", 0) > remindDays * 86_400_000L
+
+    fun markSecretUsed() = prefs.edit().putLong("secret_used", System.currentTimeMillis()).apply()
+
     var lockedApps: Set<String>
         get() = prefs.getStringSet("locked", emptySet())!!.toSet()
         set(value) = prefs.edit().putStringSet("locked", value).apply()
@@ -91,7 +110,8 @@ class Store(context: Context) {
         return left.coerceAtLeast(0)
     }
 
-    fun recordFailure() {
+    /** Returns the number of wrong tries in a row. */
+    fun recordFailure(): Int {
         val count = prefs.getInt("fails", 0) + 1
         val edit = prefs.edit().putInt("fails", count)
         if (count % 5 == 0) {
@@ -99,6 +119,7 @@ class Store(context: Context) {
             edit.putLong("length", length).putLong("until", SystemClock.elapsedRealtime() + length)
         }
         edit.apply()
+        return count
     }
 
     fun recordSuccess() {

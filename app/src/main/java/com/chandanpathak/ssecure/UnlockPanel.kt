@@ -28,6 +28,10 @@ class UnlockPanel(
     fun start() {
         when {
             store.needBoth || !Biometric.available(activity) -> showSecret()
+            store.reminderDue -> {
+                showSecret()
+                status.text = "Memory check: enter your $secretName"
+            }
             store.startWith == "bio" -> { showChoice(); askBiometric() }
             store.startWith == "secret" -> showSecret()
             else -> showChoice()
@@ -48,7 +52,7 @@ class UnlockPanel(
 
     private fun showChoice() {
         reset()
-        status.text = "Kis se unlock karna hai?"
+        status.text = "How do you want to unlock?"
         view.addView(activity.button("Fingerprint / Face") { askBiometric() })
         view.addView(activity.button(secretName, filled = false) { showSecret() })
     }
@@ -64,25 +68,38 @@ class UnlockPanel(
     private fun check(secret: String) {
         val wait = store.waitMillis()
         when {
-            wait > 0 -> status.text = "${wait / 1000 + 1} second ruk kar try karein"
+            wait > 0 -> status.text = "Try again in ${wait / 1000 + 1} seconds"
             !store.matches(secret) -> {
-                store.recordFailure()
-                status.text = "Galat, dobara try karein"
+                status.text = "Wrong $secretName, try again"
+                failed()
             }
             store.needBoth && Biometric.available(activity) -> {
-                view.addView(activity.button("Fingerprint / Face lagayein") { askBiometric() })
+                store.markSecretUsed()
+                view.addView(activity.button("Scan fingerprint / face") { askBiometric() })
                 askBiometric()
             }
-            else -> succeed()
+            else -> {
+                store.markSecretUsed()
+                succeed()
+            }
         }
     }
 
     private fun askBiometric() {
         cancel()
-        prompt = Biometric.ask(activity, ::succeed) { status.text = it }
+        prompt = Biometric.ask(activity, ::succeed, ::failed) { status.text = it }
+    }
+
+    /** Video after 3 wrong tries, siren after 5. Nothing is ever erased. */
+    private fun failed() {
+        val count = store.recordFailure()
+        if (store.capture && count >= 3) Intruder.start(activity)
+        if (store.siren && count % 5 == 0) Siren.start(activity)
     }
 
     private fun succeed() {
+        Siren.stop()
+        Intruder.stop()
         store.recordSuccess()
         onSuccess()
     }

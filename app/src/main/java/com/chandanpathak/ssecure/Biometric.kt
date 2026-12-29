@@ -13,16 +13,22 @@ object Biometric {
         activity.getSystemService(BiometricManager::class.java)
             .canAuthenticate(ALLOWED) == BiometricManager.BIOMETRIC_SUCCESS
 
-    fun ask(activity: Activity, onSuccess: () -> Unit, onStop: (String) -> Unit): CancellationSignal {
+    fun ask(
+        activity: Activity,
+        onSuccess: () -> Unit,
+        onFail: () -> Unit = {},
+        onStop: (String) -> Unit
+    ): CancellationSignal {
         val cancel = CancellationSignal()
         BiometricPrompt.Builder(activity)
             .setTitle("S-Secure")
-            .setSubtitle("Fingerprint ya face se unlock karein")
+            .setSubtitle("Use your fingerprint or face")
             .setAllowedAuthenticators(ALLOWED)
-            .setNegativeButton("Cancel", activity.mainExecutor) { _, _ -> onStop("Cancel kiya gaya") }
+            .setNegativeButton("Cancel", activity.mainExecutor) { _, _ -> onStop("Cancelled") }
             .build()
             .authenticate(cancel, activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = onSuccess()
+                override fun onAuthenticationFailed() = onFail()
                 override fun onAuthenticationError(code: Int, message: CharSequence) = onStop(message.toString())
             })
         return cancel
