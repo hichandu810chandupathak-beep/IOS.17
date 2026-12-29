@@ -127,7 +127,7 @@ class LockService : AccessibilityService() {
 
     companion object {
         /** Blurred pictures of locked apps, kept in memory only. */
-        val backdrops = mutableMap<String, Bitmap>()
+        val backdrops = mutableMapOf<String, Bitmap>()
 
         var onUnlocked: ((String) -> Unit)? = null
 
