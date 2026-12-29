@@ -2,6 +2,9 @@ package com.chandanpathak.ssecure
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -54,14 +57,14 @@ class LockActivity : Activity() {
         card.addView(unlockPanel.view, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         card.addView(text("🛡 Secured by Android Keystore", 12f).apply { alpha = 0.6f })
 
-        // Blur the app behind. If the phone has blur off, hide it almost fully instead.
-        val blur = windowManager.isCrossWindowBlurEnabled && !store.hideFully
-        if (blur) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            window.attributes = window.attributes.apply { blurBehindRadius = 150 }
-        }
+        // Our own blur, so it works even when the phone has window blur turned off.
+        val picture = LockService.backdrop.takeUnless { store.hideFully }
         root = FrameLayout(this).apply {
-            setBackgroundColor(if (blur) 0xC0101216.toInt() else 0xFF101216.toInt())
+            background = if (picture == null) {
+                ColorDrawable(0xFF101216.toInt())
+            } else {
+                LayerDrawable(arrayOf(BitmapDrawable(resources, picture), ColorDrawable(0x33000000)))
+            }
             // Keep the sheet above the navigation bar and the keyboard.
             setOnApplyWindowInsetsListener { view, insets ->
                 val space = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
@@ -92,7 +95,13 @@ class LockActivity : Activity() {
         finishAndRemoveTask()
     }
 
+    override fun onStart() {
+        super.onStart()
+        showing = target
+    }
+
     override fun onStop() {
+        showing = ""
         super.onStop()
         // Home button, recents or screen off: close. The app stays locked.
         panel?.cancel()
@@ -102,5 +111,8 @@ class LockActivity : Activity() {
 
     companion object {
         const val EXTRA_PACKAGE = "package"
+
+        /** The app whose lock is on screen now. */
+        var showing = ""
     }
 }

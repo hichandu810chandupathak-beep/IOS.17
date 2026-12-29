@@ -6,6 +6,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
 
@@ -13,6 +15,7 @@ import android.widget.Toast
 class LockService : AccessibilityService() {
     private lateinit var store: Store
     private var front = ""
+    private var capturing = false
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -54,6 +57,40 @@ class LockService : AccessibilityService() {
 
     private fun lockIfNeeded(pkg: String) {
         if (!store.isSetUp || pkg == unlocked || pkg !in store.lockedApps) return
+        // Already covered by the lock, or the user wants it fully hidden: no picture needed.
+        if (LockActivity.showing == pkg || store.hideFully) return showLock(pkg)
+        if (capturing) return
+        capturing = true
+        backdrop = null
+        val before = front
+        takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+            override fun onSuccess(screenshot: ScreenshotResult) {
+                backdrop = runCatching { blur(screenshot) }.getOrNull()
+                screenshot.hardwareBuffer.close()
+                finish()
+            }
+
+            override fun onFailure(errorCode: Int) = finish()
+
+            private fun finish() {
+                capturing = false
+                if (front == before && pkg != unlocked) showLock(pkg)
+            }
+        })
+    }
+
+    /** Shrinks the picture until nothing can be read. It stays in memory and is never saved. */
+    private fun blur(screenshot: ScreenshotResult): Bitmap {
+        var small = Bitmap.wrapHardwareBuffer(screenshot.hardwareBuffer, screenshot.colorSpace)!!
+            .copy(Bitmap.Config.ARGB_8888, false)
+        while (small.width > 48) {
+            small = Bitmap.createScaledBitmap(small, small.width / 2, small.height / 2, true)
+        }
+        small = Bitmap.createScaledBitmap(small, 24, 24 * small.height / small.width, true)
+        return Bitmap.createScaledBitmap(small, small.width * 8, small.height * 8, true)
+    }
+
+    private fun showLock(pkg: String) {
         startActivity(
             Intent(this, LockActivity::class.java)
                 .putExtra(LockActivity.EXTRA_PACKAGE, pkg)
@@ -69,6 +106,9 @@ class LockService : AccessibilityService() {
     }
 
     companion object {
+        /** Blurred picture of the app being locked. */
+        var backdrop: Bitmap? = null
+
         /** The one app that is currently unlocked. Cleared when the user leaves it. */
         @Volatile
         var unlocked = ""

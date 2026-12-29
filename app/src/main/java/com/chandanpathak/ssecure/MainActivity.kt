@@ -303,7 +303,7 @@ class MainActivity : Activity() {
         addView(button("New Recovery Code", filled = false) { recoveryCode() })
         addView(button("Accessibility settings", filled = false) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         addView(button("Back", filled = false) { apps() })
-        addView(text("S-Secure 0.6 beta  •  Developer: Chandan Pathak", 13f).apply { alpha = 0.6f })
+        addView(text("S-Secure 0.7 beta  •  Developer: Chandan Pathak", 13f).apply { alpha = 0.6f })
     })
 
     private fun choices(head: String, current: String, options: List<Pair<String, String>>, pick: (String) -> Unit) =

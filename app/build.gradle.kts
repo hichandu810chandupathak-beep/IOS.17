@@ -10,8 +10,8 @@ android {
         applicationId = "com.chandanpathak.ssecure"
         minSdk = 31
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6-beta"
+        versionCode = 7
+        versionName = "0.7-beta"
     }
     // Fixed key from CI secrets, so updates install over the old app.
     val keyFile = System.getenv("SIGNING_FILE")
