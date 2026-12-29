@@ -2,6 +2,8 @@ package com.chandanpathak.ssecure
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.LayerDrawable
@@ -58,7 +60,7 @@ class LockActivity : Activity() {
         card.addView(text("🛡 Secured by Android Keystore", 12f).apply { alpha = 0.6f })
 
         // Our own blur, so it works even when the phone has window blur turned off.
-        val picture = LockService.backdrop.takeUnless { store.hideFully }
+        val picture = if (store.hideFully) null else LockService.backdrops[target] ?: iconBackdrop()
         root = FrameLayout(this).apply {
             background = if (picture == null) {
                 ColorDrawable(0xFF101216.toInt())
@@ -80,8 +82,23 @@ class LockActivity : Activity() {
         root.post { unlockPanel.start() }
     }
 
+    /** Soft colours from the app icon, used until a picture of the app exists. */
+    private fun iconBackdrop(): Bitmap? = runCatching {
+        val icon = packageManager.getApplicationIcon(target)
+        var picture = Bitmap.createBitmap(96, 192, Bitmap.Config.ARGB_8888)
+        Canvas(picture).apply {
+            drawColor(0xFF3A4675.toInt())
+            icon.setBounds(-24, 24, 120, 168)
+            icon.draw(this)
+        }
+        listOf(48, 24, 12, 6).forEach { picture = Bitmap.createScaledBitmap(picture, it, it * 2, true) }
+        listOf(24, 96).forEach { picture = Bitmap.createScaledBitmap(picture, it, it * 2, true) }
+        picture
+    }.getOrNull()
+
     private fun unlock() {
         LockService.unlocked = target
+        LockService.onUnlocked?.invoke(target)
         root.animate()
             .alpha(0f)
             .setDuration(280)

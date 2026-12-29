@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
 import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
@@ -15,7 +18,7 @@ import android.widget.Toast
 class LockService : AccessibilityService() {
     private lateinit var store: Store
     private var front = ""
-    private var capturing = false
+    private val handler = Handler(Looper.getMainLooper())
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -25,6 +28,7 @@ class LockService : AccessibilityService() {
 
     override fun onServiceConnected() {
         store = Store(this)
+        onUnlocked = ::remember
         Upi.clear(this)
         registerReceiver(screen, IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -57,26 +61,47 @@ class LockService : AccessibilityService() {
 
     private fun lockIfNeeded(pkg: String) {
         if (!store.isSetUp || pkg == unlocked || pkg !in store.lockedApps) return
-        // Already covered by the lock, or the user wants it fully hidden: no picture needed.
-        if (LockActivity.showing == pkg || store.hideFully) return showLock(pkg)
-        if (capturing) return
-        capturing = true
-        backdrop = null
-        val before = front
+        startActivity(
+            Intent(this, LockActivity::class.java)
+                .putExtra(LockActivity.EXTRA_PACKAGE, pkg)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }
+
+    /**
+     * Taken a moment after unlock, when the app has fully drawn. The next lock uses it at once,
+     * so there is no delay and no half-loaded or black picture.
+     */
+    private fun remember(pkg: String) {
+        handler.removeCallbacksAndMessages(null)
+        longArrayOf(1_200, 4_000).forEach { delay ->
+            handler.postDelayed({
+                if (unlocked == pkg && front == pkg && !store.hideFully) capture(pkg)
+            }, delay)
+        }
+    }
+
+    private fun capture(pkg: String) {
         takeScreenshot(Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
             override fun onSuccess(screenshot: ScreenshotResult) {
-                backdrop = runCatching { blur(screenshot) }.getOrNull()
+                runCatching { blur(screenshot) }.getOrNull()
+                    ?.takeIf { unlocked == pkg && front == pkg && !isBlack(it) }
+                    ?.let { backdrops[pkg] = it }
                 screenshot.hardwareBuffer.close()
-                finish()
             }
 
-            override fun onFailure(errorCode: Int) = finish()
-
-            private fun finish() {
-                capturing = false
-                if (front == before && pkg != unlocked) showLock(pkg)
-            }
+            override fun onFailure(errorCode: Int) {}
         })
+    }
+
+    private fun isBlack(picture: Bitmap): Boolean {
+        for (x in 0 until picture.width step 8) {
+            for (y in 0 until picture.height step 8) {
+                val color = picture.getPixel(x, y)
+                if (maxOf(Color.red(color), Color.green(color), Color.blue(color)) > 24) return false
+            }
+        }
+        return true
     }
 
     /** Shrinks the picture until nothing can be read. It stays in memory and is never saved. */
@@ -90,24 +115,21 @@ class LockService : AccessibilityService() {
         return Bitmap.createScaledBitmap(small, small.width * 8, small.height * 8, true)
     }
 
-    private fun showLock(pkg: String) {
-        startActivity(
-            Intent(this, LockActivity::class.java)
-                .putExtra(LockActivity.EXTRA_PACKAGE, pkg)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
-    }
-
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        onUnlocked = null
+        handler.removeCallbacksAndMessages(null)
+        backdrops.clear()
         runCatching { unregisterReceiver(screen) }
         super.onDestroy()
     }
 
     companion object {
-        /** Blurred picture of the app being locked. */
-        var backdrop: Bitmap? = null
+        /** Blurred pictures of locked apps, kept in memory only. */
+        val backdrops = mutableMap<String, Bitmap>()
+
+        var onUnlocked: ((String) -> Unit)? = null
 
         /** The one app that is currently unlocked. Cleared when the user leaves it. */
         @Volatile
