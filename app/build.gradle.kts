@@ -13,6 +13,17 @@ android {
         versionCode = 2
         versionName = "0.2"
     }
+    // Fixed key from CI secrets, so updates install over the old app.
+    val keyFile = System.getenv("SIGNING_FILE")
+    if (!keyFile.isNullOrEmpty()) {
+        signingConfigs.getByName("debug") {
+            storeFile = file(keyFile)
+            storeType = "PKCS12"
+            storePassword = System.getenv("SIGNING_PASSWORD")
+            keyAlias = "ssecure"
+            keyPassword = System.getenv("SIGNING_PASSWORD")
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
