@@ -7,9 +7,12 @@ import android.os.Bundle
 import android.graphics.Typeface
 import android.os.CancellationSignal
 import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -47,6 +50,8 @@ class MainActivity : Activity() {
         prompt?.cancel()
         panel?.cancel()
         signedIn = false
+        // After first setup, leaving the app always ends a half-finished change.
+        if (store.isSetUp) inSetup = false
     }
 
     private fun show(content: LinearLayout) {
@@ -118,7 +123,7 @@ class MainActivity : Activity() {
                         store.saveSecret(type, value)
                         inSetup = false
                         signedIn = true
-                        apps()
+                        recoveryCode()
                     }) { chooseType() }
                 }
             })
@@ -137,8 +142,48 @@ class MainActivity : Activity() {
         show(column().apply {
             addView(text("🔒 S-Secure", 26f))
             addView(unlockPanel.view)
+            addView(button("PIN / Pattern / Password bhool gaye?", filled = false) { forgot() })
         })
         window.decorView.post { unlockPanel.start() }
+    }
+
+    private fun recoveryCode(): Unit = show(column().apply {
+        addView(text("Recovery Code", 26f))
+        addView(text("Ise kagaz par likh lein. Ye dobara nahi dikhega. PIN bhoolne par yahi kaam aayega."))
+        addView(tile().apply { addView(text(store.newRecoveryCode(), 24f)) })
+        addView(button("Maine likh liya") { apps() })
+    })
+
+    private fun forgot() {
+        panel?.cancel()
+        show(column().apply {
+            addView(text("Recovery Code daalein", 24f))
+            val status = text("")
+            addView(status)
+            val field = EditText(this@MainActivity).apply {
+                hint = "XXXX-XXXX-XXXX"
+                gravity = Gravity.CENTER
+                isSingleLine = true
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            }
+            addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(button("Naya PIN / Pattern / Password banayein") {
+                val wait = store.waitMillis()
+                when {
+                    wait > 0 -> status.text = "${wait / 1000 + 1} second ruk kar try karein"
+                    !store.matchesRecovery(field.text.toString()) -> {
+                        store.recordFailure()
+                        status.text = "Galat code"
+                    }
+                    else -> {
+                        store.recordSuccess()
+                        signedIn = true
+                        chooseType()
+                    }
+                }
+            })
+            addView(button("Peeche", filled = false) { signIn() })
+        })
     }
 
     private fun settings(): Unit = show(column().apply {
@@ -163,9 +208,10 @@ class MainActivity : Activity() {
             addView(group)
         })
         addView(button("PIN / Pattern / Password badlein") { chooseType() })
+        addView(button("Naya Recovery Code", filled = false) { recoveryCode() })
         addView(button("Accessibility settings", filled = false) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
         addView(button("Peeche", filled = false) { apps() })
-        addView(text("S-Secure 0.2  •  Developer: Chandan Pathak", 13f).apply { alpha = 0.6f })
+        addView(text("S-Secure 0.3  •  Developer: Chandan Pathak", 13f).apply { alpha = 0.6f })
     })
 
     private fun toggle(label: String, on: Boolean, change: (Boolean) -> Unit) = Switch(this).apply {

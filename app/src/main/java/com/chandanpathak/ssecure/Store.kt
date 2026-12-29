@@ -58,6 +58,26 @@ class Store(context: Context) {
         return MessageDigest.isEqual(saved, hash(secret, salt))
     }
 
+    /** Creates a new recovery code, shown once. Only its hash is kept. */
+    fun newRecoveryCode(): String {
+        val letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val random = SecureRandom()
+        val code = String(CharArray(12) { letters[random.nextInt(letters.length)] })
+        val salt = ByteArray(16).also { random.nextBytes(it) }
+        prefs.edit()
+            .putString("recovery_salt", encode(salt))
+            .putString("recovery_hash", encode(hash(code, salt)))
+            .apply()
+        return code.chunked(4).joinToString("-")
+    }
+
+    fun matchesRecovery(input: String): Boolean {
+        val salt = decode(prefs.getString("recovery_salt", null) ?: return false)
+        val saved = decode(prefs.getString("recovery_hash", null) ?: return false)
+        val code = input.uppercase().filter { it.isLetterOrDigit() }
+        return code.isNotEmpty() && MessageDigest.isEqual(saved, hash(code, salt))
+    }
+
     /** Milliseconds left in the cooldown. Data is never wiped, the user only waits. */
     fun waitMillis(): Long {
         val until = prefs.getLong("until", 0)
