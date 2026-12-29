@@ -60,7 +60,7 @@ class MainActivity : Activity() {
         content.animate().alpha(1f).setDuration(250).start()
     }
 
-    private fun welcome() = show(column().apply {
+    private fun welcome(): Unit = show(column().apply {
         addView(ImageView(this@MainActivity).apply {
             setImageResource(R.drawable.ic_shield)
             layoutParams = LinearLayout.LayoutParams(dp(120), dp(120)).apply { topMargin = dp(24) }
@@ -141,7 +141,7 @@ class MainActivity : Activity() {
         window.decorView.post { unlockPanel.start() }
     }
 
-    private fun settings() = show(column().apply {
+    private fun settings(): Unit = show(column().apply {
         addView(text("Settings", 26f))
         addView(tile().apply {
             addView(toggle("Dono zaruri (zyada secure)", store.needBoth) { store.needBoth = it })
@@ -184,7 +184,7 @@ class MainActivity : Activity() {
             ?.any { ComponentName.unflattenFromString(it) == mine } == true
     }
 
-    private fun apps() = show(column().apply {
+    private fun apps(): Unit = show(column().apply {
         addView(text("Apps lock karein", 26f))
         addView(button("⚙  Settings", filled = false) { settings() })
         if (!serviceOn()) {
