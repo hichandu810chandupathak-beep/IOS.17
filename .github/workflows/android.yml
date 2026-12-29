@@ -6,9 +6,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
+      # This repo uses SHA-256 git objects, which actions/checkout cannot fetch.
+      - name: Get the code
+        run: git clone --depth 1 --branch "$BRANCH" "$REPO" .
+        env:
+          BRANCH: ${{ github.ref_name }}
+          REPO: ${{ github.server_url }}/${{ github.repository }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
